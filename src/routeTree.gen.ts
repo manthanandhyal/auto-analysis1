@@ -10,33 +10,154 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AskRouteImport } from './routes/ask'
+import { Route as DataCleaningRouteImport } from './routes/data-cleaning'
+import { Route as DataOverviewRouteImport } from './routes/data-overview'
+import { Route as EdaRouteImport } from './routes/eda'
+import { Route as InsightsRouteImport } from './routes/insights'
+import { Route as ReportsRouteImport } from './routes/reports'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as UploadRouteImport } from './routes/upload'
+import { Route as VisualizationsRouteImport } from './routes/visualizations'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AskRoute = AskRouteImport.update({
+  id: '/ask',
+  path: '/ask',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DataCleaningRoute = DataCleaningRouteImport.update({
+  id: '/data-cleaning',
+  path: '/data-cleaning',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DataOverviewRoute = DataOverviewRouteImport.update({
+  id: '/data-overview',
+  path: '/data-overview',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EdaRoute = EdaRouteImport.update({
+  id: '/eda',
+  path: '/eda',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InsightsRoute = InsightsRouteImport.update({
+  id: '/insights',
+  path: '/insights',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReportsRoute = ReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UploadRoute = UploadRouteImport.update({
+  id: '/upload',
+  path: '/upload',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VisualizationsRoute = VisualizationsRouteImport.update({
+  id: '/visualizations',
+  path: '/visualizations',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/ask': typeof AskRoute
+  '/data-cleaning': typeof DataCleaningRoute
+  '/data-overview': typeof DataOverviewRoute
+  '/eda': typeof EdaRoute
+  '/insights': typeof InsightsRoute
+  '/reports': typeof ReportsRoute
+  '/settings': typeof SettingsRoute
+  '/upload': typeof UploadRoute
+  '/visualizations': typeof VisualizationsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/ask': typeof AskRoute
+  '/data-cleaning': typeof DataCleaningRoute
+  '/data-overview': typeof DataOverviewRoute
+  '/eda': typeof EdaRoute
+  '/insights': typeof InsightsRoute
+  '/reports': typeof ReportsRoute
+  '/settings': typeof SettingsRoute
+  '/upload': typeof UploadRoute
+  '/visualizations': typeof VisualizationsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/ask': typeof AskRoute
+  '/data-cleaning': typeof DataCleaningRoute
+  '/data-overview': typeof DataOverviewRoute
+  '/eda': typeof EdaRoute
+  '/insights': typeof InsightsRoute
+  '/reports': typeof ReportsRoute
+  '/settings': typeof SettingsRoute
+  '/upload': typeof UploadRoute
+  '/visualizations': typeof VisualizationsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/ask'
+    | '/data-cleaning'
+    | '/data-overview'
+    | '/eda'
+    | '/insights'
+    | '/reports'
+    | '/settings'
+    | '/upload'
+    | '/visualizations'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/ask'
+    | '/data-cleaning'
+    | '/data-overview'
+    | '/eda'
+    | '/insights'
+    | '/reports'
+    | '/settings'
+    | '/upload'
+    | '/visualizations'
+  id:
+    | '__root__'
+    | '/'
+    | '/ask'
+    | '/data-cleaning'
+    | '/data-overview'
+    | '/eda'
+    | '/insights'
+    | '/reports'
+    | '/settings'
+    | '/upload'
+    | '/visualizations'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AskRoute: typeof AskRoute
+  DataCleaningRoute: typeof DataCleaningRoute
+  DataOverviewRoute: typeof DataOverviewRoute
+  EdaRoute: typeof EdaRoute
+  InsightsRoute: typeof InsightsRoute
+  ReportsRoute: typeof ReportsRoute
+  SettingsRoute: typeof SettingsRoute
+  UploadRoute: typeof UploadRoute
+  VisualizationsRoute: typeof VisualizationsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +169,83 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ask': {
+      id: '/ask'
+      path: '/ask'
+      fullPath: '/ask'
+      preLoaderRoute: typeof AskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/data-cleaning': {
+      id: '/data-cleaning'
+      path: '/data-cleaning'
+      fullPath: '/data-cleaning'
+      preLoaderRoute: typeof DataCleaningRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/data-overview': {
+      id: '/data-overview'
+      path: '/data-overview'
+      fullPath: '/data-overview'
+      preLoaderRoute: typeof DataOverviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/eda': {
+      id: '/eda'
+      path: '/eda'
+      fullPath: '/eda'
+      preLoaderRoute: typeof EdaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/insights': {
+      id: '/insights'
+      path: '/insights'
+      fullPath: '/insights'
+      preLoaderRoute: typeof InsightsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reports': {
+      id: '/reports'
+      path: '/reports'
+      fullPath: '/reports'
+      preLoaderRoute: typeof ReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/upload': {
+      id: '/upload'
+      path: '/upload'
+      fullPath: '/upload'
+      preLoaderRoute: typeof UploadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/visualizations': {
+      id: '/visualizations'
+      path: '/visualizations'
+      fullPath: '/visualizations'
+      preLoaderRoute: typeof VisualizationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AskRoute: AskRoute,
+  DataCleaningRoute: DataCleaningRoute,
+  DataOverviewRoute: DataOverviewRoute,
+  EdaRoute: EdaRoute,
+  InsightsRoute: InsightsRoute,
+  ReportsRoute: ReportsRoute,
+  SettingsRoute: SettingsRoute,
+  UploadRoute: UploadRoute,
+  VisualizationsRoute: VisualizationsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
