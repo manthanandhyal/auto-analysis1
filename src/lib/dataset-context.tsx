@@ -104,7 +104,7 @@ function uploadDatasetRequest(
       if (xhr.status === 413) {
         reject(
           new Error(
-            "Uploaded file exceeds the serverless payload size limit (4.5 MB on Vercel). Please upload a smaller CSV/Excel file.",
+            "Uploaded file exceeds the server payload size limit. Please upload a smaller CSV or Excel file.",
           ),
         );
         return;
@@ -134,7 +134,7 @@ function uploadDatasetRequest(
       }
       reject(
         new Error(
-          `Could not reach the processing server at ${baseLabel}. Make sure the FastAPI backend is running.`,
+          `Could not reach the AutoInsight backend at ${baseLabel}. If using Render's free tier, the backend may be waking up — please wait a moment and try again.`,
         ),
       );
     };
