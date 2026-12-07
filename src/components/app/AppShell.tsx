@@ -2,8 +2,9 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import {
   BarChart3, Bell, BrainCircuit, ChevronsLeft, Database, FileText, FlaskConical, LayoutDashboard,
-  LineChart, Menu, MessageSquareText, PieChart, Plus, Settings, UploadCloud, X,
+  LineChart, Menu, MessageSquareText, PieChart, Plus, Settings, UploadCloud, User, X,
 } from "lucide-react";
+import { useDataset } from "@/lib/dataset-context";
 import { cn } from "@/lib/utils";
 
 export const navItems = [
@@ -65,6 +66,14 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
 export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { settings } = useDataset();
+  const initials = settings.fullName
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
   return (
     <div className="flex min-h-screen w-full">
       <aside className={cn("sticky top-0 hidden h-screen shrink-0 border-r border-sidebar-border bg-sidebar/80 backdrop-blur-xl transition-[width] lg:block", collapsed ? "w-[76px]" : "w-64")}>
@@ -88,9 +97,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="lg:hidden"><Logo compact /></div>
           <div className="ml-auto flex items-center gap-3">
             <button aria-label="Notifications" className="relative rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground">
-              <Bell className="h-5 w-5" /><span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-primary" />
+              <Bell className="h-5 w-5" />
             </button>
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-primary text-sm font-semibold text-primary-foreground">DS</span>
+            <Link to="/settings" aria-label="Profile settings" className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-primary text-sm font-semibold text-primary-foreground">
+              {initials || <User className="h-4 w-4" />}
+            </Link>
           </div>
         </header>
         <main className="flex-1 p-4 md:p-6 lg:p-8">{children}</main>

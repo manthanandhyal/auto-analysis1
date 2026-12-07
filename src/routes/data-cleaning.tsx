@@ -1,60 +1,265 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { CheckCircle2, Copy, Eraser, ListChecks, Sparkle, Wand2 } from "lucide-react";
-import { useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowRight, CheckCircle2, Copy, Eraser, FlaskConical, ListChecks, RotateCcw, Sparkle, Wand2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { PageHeader, Panel, PrimaryButton, StatCard } from "@/components/app/ui";
-import { missingByColumn } from "@/lib/mock-data";
+import { toast } from "sonner";
+import { EmptyState, ErrorState, GhostButton, LoadingState, PageHeader, Panel, Pill, PrimaryButton, StatCard } from "@/components/app/ui";
+import { useDataset } from "@/lib/dataset-context";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/data-cleaning")({
-  head: () => ({ meta: [
-    { title: "Data Cleaning – AutoInsight AI" }, { name: "description", content: "Fix missing values, remove duplicates and standardize columns automatically." },
-    { property: "og:title", content: "Data Cleaning – AutoInsight AI" }, { property: "og:description", content: "Fix missing values, remove duplicates and standardize columns automatically." },
-    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" },
-  ] }),
+  head: () => ({
+    meta: [
+      { title: "Data Cleaning – AutoInsight AI" },
+      { name: "description", content: "Fix missing values, remove duplicates and standardize columns automatically." },
+      { property: "og:title", content: "Data Cleaning – AutoInsight AI" },
+      { property: "og:description", content: "Fix missing values, remove duplicates and standardize columns automatically." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Cleaning,
 });
 
-const steps = [
-  { id: "dup", title: "Remove 32 duplicate rows", desc: "Exact duplicates on all 12 columns." },
-  { id: "region", title: "Fill 60 missing Region values", desc: "Use most frequent value per customer (mode)." },
-  { id: "profit", title: "Impute 48 missing Profit values", desc: "Median profit by product category." },
-  { id: "disc", title: "Fill 12 missing Discount values", desc: "Set to 0% where no promotion applied." },
-  { id: "date", title: "Standardize date formats", desc: "Convert 214 mixed dates to YYYY-MM-DD." },
-];
-
 function Cleaning() {
-  const [on, setOn] = useState<string[]>(steps.map((s) => s.id));
-  const [done, setDone] = useState(false);
+  const { activeDataset, isLoading, error, applyCleaningFixes, resetCleaning } = useDataset();
+  const [selected, setSelected] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (activeDataset) {
+      setSelected(activeDataset.cleaningSteps.map((s) => s.id));
+    } else {
+      setSelected([]);
+    }
+  }, [activeDataset]);
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Data Cleaning" subtitle="Analyzing data quality issues..." />
+        <Panel title="Data Quality">
+          <LoadingState message="Processing cleaning operations..." />
+        </Panel>
+      </div>
+    );
+  }
+
+  if (!activeDataset) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Data Cleaning"
+          subtitle="Upload a dataset to inspect missing values, duplicates, and recommended fixes."
+          actions={
+            <Link to="/upload">
+              <PrimaryButton>Upload Dataset</PrimaryButton>
+            </Link>
+          }
+        />
+        <Panel title="Data Quality Check" icon={FlaskConical}>
+          <EmptyState
+            icon={Eraser}
+            title="No dataset loaded for cleaning."
+            description="Upload a CSV or Excel file to detect missing values, duplicate rows, inconsistent text, type conversions, and outliers."
+            action={
+              <Link to="/upload">
+                <PrimaryButton>Upload Dataset</PrimaryButton>
+              </Link>
+            }
+          />
+        </Panel>
+      </div>
+    );
+  }
+
+  const steps = activeDataset.cleaningSteps;
+  const missingByColumn = activeDataset.missingByColumn;
+  const cleaningSummary = activeDataset.cleaningSummary;
+
+  const handleApply = async () => {
+    const ok = await applyCleaningFixes(selected);
+    if (ok) {
+      toast.success("Selected cleaning operations applied.");
+    }
+  };
+
+  const handleReset = async () => {
+    const ok = await resetCleaning();
+    if (ok) {
+      toast.success("Restored original uploaded dataset.");
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <PageHeader title="Data Cleaning" subtitle="Sales_Data.xlsx · recommended fixes" actions={<PrimaryButton onClick={() => setDone(true)}><Wand2 className="h-4 w-4" />{done ? "Cleaning applied" : "Apply selected fixes"}</PrimaryButton>} />
+      <PageHeader
+        title="Data Cleaning"
+        subtitle={`${activeDataset.name} · review and confirm operations before modifying`}
+        actions={
+          <>
+            {cleaningSummary && (
+              <GhostButton disabled={isLoading} onClick={() => void handleReset()}>
+                <RotateCcw className="h-4 w-4" />
+                Reset to Original
+              </GhostButton>
+            )}
+            <PrimaryButton disabled={selected.length === 0 || isLoading} onClick={() => void handleApply()}>
+              <Wand2 className="h-4 w-4" />
+              Apply selected fixes
+            </PrimaryButton>
+          </>
+        }
+      />
+      {error && (
+        <Panel title="Cleaning status">
+          <ErrorState message={error} />
+        </Panel>
+      )}
+      {cleaningSummary && (
+        <Panel
+          title="Before & After Data Quality Summary"
+          icon={Sparkle}
+          action={<Pill tone="success">Original preserved</Pill>}
+        >
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-border bg-secondary/40 p-3.5">
+              <p className="text-xs text-muted-foreground">Rows</p>
+              <p className="mt-1 flex items-center gap-2 font-display text-lg font-semibold">
+                <span>{cleaningSummary.before.rowCount.toLocaleString()}</span>
+                <ArrowRight className="h-4 w-4 text-primary-glow" />
+                <span className="text-success">{cleaningSummary.after.rowCount.toLocaleString()}</span>
+              </p>
+            </div>
+            <div className="rounded-xl border border-border bg-secondary/40 p-3.5">
+              <p className="text-xs text-muted-foreground">Missing Cells</p>
+              <p className="mt-1 flex items-center gap-2 font-display text-lg font-semibold">
+                <span>{cleaningSummary.before.missingCount.toLocaleString()}</span>
+                <ArrowRight className="h-4 w-4 text-primary-glow" />
+                <span className="text-success">{cleaningSummary.after.missingCount.toLocaleString()}</span>
+              </p>
+            </div>
+            <div className="rounded-xl border border-border bg-secondary/40 p-3.5">
+              <p className="text-xs text-muted-foreground">Duplicate Rows</p>
+              <p className="mt-1 flex items-center gap-2 font-display text-lg font-semibold">
+                <span>{cleaningSummary.before.duplicateCount.toLocaleString()}</span>
+                <ArrowRight className="h-4 w-4 text-primary-glow" />
+                <span className="text-success">{cleaningSummary.after.duplicateCount.toLocaleString()}</span>
+              </p>
+            </div>
+            <div className="rounded-xl border border-border bg-secondary/40 p-3.5">
+              <p className="text-xs text-muted-foreground">Quality Score</p>
+              <p className="mt-1 flex items-center gap-2 font-display text-lg font-semibold">
+                <span>{cleaningSummary.before.qualityScore}%</span>
+                <ArrowRight className="h-4 w-4 text-primary-glow" />
+                <span className="text-success">{cleaningSummary.after.qualityScore}%</span>
+              </p>
+            </div>
+          </div>
+          {cleaningSummary.appliedSteps.length > 0 && (
+            <ul className="mt-4 flex flex-wrap gap-2">
+              {cleaningSummary.appliedSteps.map((step) => (
+                <li key={step}>
+                  <Pill tone="info">{step}</Pill>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      )}
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard icon={Eraser} label="Missing values" value={done ? "0" : "120"} tone="warning" />
-        <StatCard icon={Copy} label="Duplicates" value={done ? "0" : "32"} tone="pink" />
-        <StatCard icon={Sparkle} label="Quality score" value={done ? "99%" : "94%"} tone="success" />
+        <StatCard
+          icon={Eraser}
+          label="Missing values"
+          value={activeDataset.missingCount.toLocaleString()}
+          sub={
+            typeof activeDataset.missingPercentage === "number"
+              ? `(${activeDataset.missingPercentage}%)`
+              : undefined
+          }
+          tone="warning"
+        />
+        <StatCard
+          icon={Copy}
+          label="Duplicates"
+          value={activeDataset.duplicateCount.toLocaleString()}
+          sub={
+            typeof activeDataset.duplicatePercentage === "number"
+              ? `(${activeDataset.duplicatePercentage}%)`
+              : undefined
+          }
+          tone="pink"
+        />
+        <StatCard
+          icon={Sparkle}
+          label="Quality score"
+          value={typeof activeDataset.qualityScore === "number" ? `${activeDataset.qualityScore}%` : "—"}
+          tone="success"
+        />
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Recommended Fixes" icon={ListChecks}>
-          <ul className="space-y-2.5">{steps.map((s) => {
-            const active = on.includes(s.id);
-            return (
-              <li key={s.id}><button onClick={() => setOn((o) => active ? o.filter((x) => x !== s.id) : [...o, s.id])}
-                className={cn("flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition", active ? "border-primary/50 bg-primary/10" : "border-border bg-secondary/30")}>
-                <CheckCircle2 className={cn("mt-0.5 h-5 w-5 shrink-0", active ? (done ? "text-success" : "text-primary-glow") : "text-muted-foreground")} />
-                <span><span className="block text-sm font-medium">{s.title}</span><span className="text-sm text-muted-foreground">{s.desc}</span></span>
-              </button></li>);
-          })}</ul>
+          {steps.length === 0 ? (
+            <EmptyState
+              icon={CheckCircle2}
+              title="No cleaning fixes required."
+              description="No missing values, duplicates, inconsistent text, or outlier issues remain."
+              tone="success"
+              compact
+            />
+          ) : (
+            <ul className="space-y-2.5">
+              {steps.map((s) => {
+                const active = selected.includes(s.id);
+                return (
+                  <li key={s.id}>
+                    <button
+                      onClick={() => setSelected((o) => (active ? o.filter((x) => x !== s.id) : [...o, s.id]))}
+                      className={cn(
+                        "flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition",
+                        active ? "border-primary/50 bg-primary/10" : "border-border bg-secondary/30",
+                      )}
+                    >
+                      <CheckCircle2
+                        className={cn("mt-0.5 h-5 w-5 shrink-0", active ? "text-primary-glow" : "text-muted-foreground")}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-2">
+                          <span className="text-sm font-medium">{s.title}</span>
+                          {s.category && <Pill tone="info">{s.category}</Pill>}
+                        </span>
+                        <span className="mt-0.5 block text-sm text-muted-foreground">{s.desc}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </Panel>
         <Panel title="Missing Values by Column">
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={missingByColumn.map((m) => ({ ...m, missing: done ? 0 : m.missing }))} layout="vertical" margin={{ left: 10 }}>
-              <XAxis type="number" stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
-              <YAxis dataKey="column" type="category" stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} width={70} />
-              <Tooltip contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 12 }} cursor={{ fill: "oklch(1 0 0 / 4%)" }} />
-              <Bar dataKey="missing" fill="var(--chart-4)" radius={[0, 6, 6, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+          {missingByColumn.length === 0 ? (
+            <EmptyState icon={Eraser} title="No missing values detected across columns." compact />
+          ) : (
+            <ResponsiveContainer width="100%" height={300}>
+              <BarChart data={missingByColumn} layout="vertical" margin={{ left: 10 }}>
+                <XAxis type="number" stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
+                <YAxis
+                  dataKey="column"
+                  type="category"
+                  stroke="var(--muted-foreground)"
+                  fontSize={12}
+                  tickLine={false}
+                  axisLine={false}
+                  width={90}
+                />
+                <Tooltip
+                  contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 12 }}
+                  cursor={{ fill: "oklch(1 0 0 / 4%)" }}
+                />
+                <Bar dataKey="missing" fill="var(--chart-4)" radius={[0, 6, 6, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
         </Panel>
       </div>
     </div>

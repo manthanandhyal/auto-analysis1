@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import { AlertCircle, Loader2, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +28,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   );
 }
 
-export function StatCard({ icon, label, value, sub, tone }: { icon: LucideIcon; label: string; value: string; sub?: string; tone?: Tone }) {
+export function StatCard({ icon, label, value, sub, tone }: { icon: LucideIcon; label: string; value: string; sub?: string | undefined; tone?: Tone | undefined }) {
   return (
     <div className="glass flex items-center gap-4 p-4 md:p-5">
       <IconBadge icon={icon} tone={tone} />
@@ -61,4 +61,64 @@ export function GhostButton({ children, className, ...p }: React.ButtonHTMLAttri
 }
 export function Pill({ children, tone = "success" }: { children: ReactNode; tone?: Tone }) {
   return <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold", tones[tone])}>{children}</span>;
+}
+
+export function EmptyState({
+  icon: Icon,
+  title,
+  description,
+  action,
+  tone = "primary",
+  compact,
+  className,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description?: string;
+  action?: ReactNode;
+  tone?: Tone | undefined;
+  compact?: boolean | undefined;
+  className?: string | undefined;
+}) {
+  return (
+    <div className={cn("flex flex-col items-center justify-center text-center", compact ? "py-8 px-4" : "py-12 px-6", className)}>
+      <IconBadge icon={Icon} tone={tone} className={compact ? "h-10 w-10" : "h-12 w-12"} />
+      <p className={cn("mt-3 font-display font-semibold", compact ? "text-sm" : "text-base")}>{title}</p>
+      {description && <p className="mt-1 max-w-md text-sm text-muted-foreground">{description}</p>}
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  );
+}
+
+export function LoadingState({ message = "Processing dataset..." }: { message?: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-12 px-6 text-center">
+      <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/15 text-primary-glow">
+        <Loader2 className="h-6 w-6 animate-spin" />
+      </span>
+      <p className="mt-3 font-display text-base font-semibold">{message}</p>
+      <p className="mt-1 text-sm text-muted-foreground">Please wait while your data is being analyzed.</p>
+    </div>
+  );
+}
+
+export function ErrorState({
+  title = "Data unavailable",
+  message,
+  action,
+}: {
+  title?: string;
+  message: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center py-10 px-6 text-center">
+      <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-destructive/15 text-destructive">
+        <AlertCircle className="h-6 w-6" />
+      </span>
+      <p className="mt-3 font-display text-base font-semibold">{title}</p>
+      <p className="mt-1 max-w-md text-sm text-muted-foreground">{message}</p>
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  );
 }
