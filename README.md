@@ -1,18 +1,9 @@
-# Auto Analysis1
+# AutoInsight AI
 
-i have added the reference image
+Automated data analysis, cleaning, interactive visualizations, AI insights, and downloadable PDF reports.
 
-This project was built with [Lovable](https://lovable.dev).
-
-**Live app**: https://auto-analysis1.lovable.app
-
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/ed1c24d5-c83e-4d7a-be77-97202cea388a).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+**Frontend**: https://auto-analysis1.vercel.app
+**Backend**: https://autoinsight-backend-iv4o.onrender.com
 
 ## Development
 
