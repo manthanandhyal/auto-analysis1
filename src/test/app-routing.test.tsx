@@ -1,28 +1,26 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, rootRouteId, RouterProvider } from "@tanstack/react-router";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { LoadingState } from "@/components/app/ui";
 import { routeTree } from "@/routeTree.gen";
 
 afterEach(() => {
   cleanup();
 });
 
-const APP_ROUTES: ReadonlyArray<{ path: string; expectedText: string }> = [
+const APP_ROUTES: ReadonlyArray<{ path: string; expectedText: string; isHeading?: boolean }> = [
   { path: "/", expectedText: "Welcome to AutoInsight AI" },
-  { path: "/upload", expectedText: "We'll profile, clean and visualize it automatically." },
-  { path: "/data-overview", expectedText: "No dataset uploaded yet." },
-  { path: "/data-cleaning", expectedText: "No dataset loaded for cleaning." },
-  { path: "/eda", expectedText: "No statistical analysis available yet." },
-  { path: "/visualizations", expectedText: "Charts will appear after dataset analysis." },
-  {
-    path: "/insights",
-    expectedText: "Upload and analyze a dataset to discover intelligent insights.",
-  },
-  { path: "/ask", expectedText: "Ask plain-language questions once a dataset is uploaded" },
-  { path: "/reports", expectedText: "No reports available yet." },
-  { path: "/settings", expectedText: "Analysis Preferences" },
+  { path: "/upload", expectedText: "Upload Dataset", isHeading: true },
+  { path: "/data-overview", expectedText: "Data Overview", isHeading: true },
+  { path: "/data-cleaning", expectedText: "Data Cleaning", isHeading: true },
+  { path: "/eda", expectedText: "EDA & Statistics", isHeading: true },
+  { path: "/visualizations", expectedText: "Visualizations", isHeading: true },
+  { path: "/insights", expectedText: "AI Insights", isHeading: true },
+  { path: "/ask", expectedText: "Ask Your Data", isHeading: true },
+  { path: "/reports", expectedText: "Reports", isHeading: true },
+  { path: "/settings", expectedText: "Settings", isHeading: true },
 ];
 
 describe("App routing", () => {
@@ -35,12 +33,42 @@ describe("App routing", () => {
     }
   });
 
-  it.each(APP_ROUTES)("loads and renders $path without error or 404 fallback", async ({ path, expectedText }) => {
+  it.each(APP_ROUTES)(
+    "loads and renders $path without error, 404, or Lovable branding",
+    async ({ path, expectedText, isHeading }) => {
+      const queryClient = new QueryClient();
+      const router = createRouter({
+        routeTree,
+        context: { queryClient },
+        history: createMemoryHistory({ initialEntries: [path] }),
+      });
+
+      await router.load();
+
+      const { container } = render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+
+      const target = isHeading
+        ? await screen.findByRole("heading", { level: 1, name: expectedText })
+        : await screen.findByText(expectedText);
+      expect(target).toBeInTheDocument();
+      expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
+      expect(screen.queryByText("This page didn't load")).not.toBeInTheDocument();
+      expect(container.textContent ?? "").not.toMatch(/lovable/i);
+      const links = Array.from(container.querySelectorAll("a"));
+      expect(links.some((a) => /lovable/i.test(a.getAttribute("href") ?? ""))).toBe(false);
+    },
+  );
+
+  it("keeps AutoInsight AI logo in sidebar and header and navigates to / on click", async () => {
     const queryClient = new QueryClient();
     const router = createRouter({
       routeTree,
       context: { queryClient },
-      history: createMemoryHistory({ initialEntries: [path] }),
+      history: createMemoryHistory({ initialEntries: ["/upload"] }),
     });
 
     await router.load();
@@ -51,8 +79,17 @@ describe("App routing", () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText(expectedText)).toBeInTheDocument();
-    expect(screen.queryByText("Page not found")).not.toBeInTheDocument();
-    expect(screen.queryByText("This page didn't load")).not.toBeInTheDocument();
+    expect(await screen.findByText("We'll profile, clean and visualize it automatically.")).toBeInTheDocument();
+    const logoLink = screen.getByRole("link", { name: /AutoInsight AI/i });
+    expect(logoLink).toHaveAttribute("href", "/");
+
+    fireEvent.click(logoLink);
+    expect(await screen.findByText("Welcome to AutoInsight AI")).toBeInTheDocument();
+  });
+
+  it("renders LoadingState without Lovable branding", () => {
+    const { container } = render(<LoadingState />);
+    expect(screen.getByText("Processing dataset...")).toBeInTheDocument();
+    expect(container.textContent ?? "").not.toMatch(/lovable/i);
   });
 });
