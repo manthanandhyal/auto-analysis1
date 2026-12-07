@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import base64
 import datetime as dt
 import json
 import re
+import tempfile
 import uuid
 from pathlib import Path
 from typing import Any
@@ -13,11 +15,11 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.pdfgen import canvas
-from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from app.services.visualization_service import render_charts_to_png
+from app.services.visualization_service import render_charts_to_flowables
 
-REPORTS_DIR = Path(__file__).resolve().parents[2] / "generated_reports"
+REPORTS_DIR = Path(tempfile.gettempdir()) / "autoinsight_reports"
 REPORTS_INDEX_PATH = REPORTS_DIR / "reports_index.json"
 
 NAVY = colors.HexColor("#1e1b4b")
@@ -53,7 +55,6 @@ class NumberedCanvas(canvas.Canvas):
         width, height = self._pagesize
         self.saveState()
 
-        # Header line
         self.setFont("Helvetica", 8)
         self.setFillColor(SLATE_MUTED)
         self.drawString(0.65 * inch, height - 0.45 * inch, self._report_title)
@@ -62,7 +63,6 @@ class NumberedCanvas(canvas.Canvas):
         self.setLineWidth(0.5)
         self.line(0.65 * inch, height - 0.52 * inch, width - 0.65 * inch, height - 0.52 * inch)
 
-        # Footer page number
         self.line(0.65 * inch, 0.55 * inch, width - 0.65 * inch, 0.55 * inch)
         self.drawString(0.65 * inch, 0.38 * inch, "Generated from calculated dataset analytics")
         self.drawRightString(width - 0.65 * inch, 0.38 * inch, f"Page {page_num} of {page_count}")
@@ -90,7 +90,6 @@ def _load_reports_index() -> list[dict[str, Any]]:
         return []
     try:
         items = json.loads(REPORTS_INDEX_PATH.read_text(encoding="utf-8"))
-        # Only return reports whose PDF files actually exist on disk
         return [item for item in items if (REPORTS_DIR / item.get("fileName", "")).exists()]
     except Exception:
         return []
@@ -102,7 +101,7 @@ def _save_reports_index(items: list[dict[str, Any]]) -> None:
 
 
 def list_generated_reports() -> list[dict[str, Any]]:
-    """Return metadata for all genuinely generated PDF reports."""
+    """Return metadata for all genuinely generated PDF reports in ephemeral storage."""
     return _load_reports_index()
 
 
@@ -116,8 +115,12 @@ def get_report_file(report_id: str) -> tuple[Path, dict[str, Any]] | None:
     return None
 
 
-def generate_pdf_report(df: pd.DataFrame, analysis: dict[str, Any]) -> dict[str, Any]:
-    """Generate a complete multi-section PDF report with charts and tables from real analysis."""
+def generate_pdf_report(
+    df: pd.DataFrame | None,
+    analysis: dict[str, Any],
+    include_base64: bool = True,
+) -> dict[str, Any]:
+    """Generate a complete multi-section PDF report with vector charts and tables from real analysis."""
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
     dataset_name = str(analysis.get("name", "dataset"))
@@ -202,7 +205,6 @@ def generate_pdf_report(df: pd.DataFrame, analysis: dict[str, Any]) -> dict[str,
     story: list[Any] = []
     usable_width = A4[0] - 1.3 * inch
 
-    # 1 & 2. Report Title, Generation Date, Uploaded Dataset Filename
     story.append(Paragraph(report_title, title_style))
     sheet_info = f" · Worksheet: {analysis['sheetName']}" if analysis.get("sheetName") else ""
     story.append(
@@ -212,7 +214,6 @@ def generate_pdf_report(df: pd.DataFrame, analysis: dict[str, Any]) -> dict[str,
         )
     )
 
-    # 3 & 4. Dataset Overview & Total Rows / Columns
     story.append(Paragraph("1. Dataset Overview & Dimensions", h2_style))
     row_count = int(analysis.get("rowCount", 0))
     col_count = int(analysis.get("columnCount", 0))
@@ -242,7 +243,6 @@ def generate_pdf_report(df: pd.DataFrame, analysis: dict[str, Any]) -> dict[str,
     story.append(_make_table(overview_rows, [usable_width * 0.28, usable_width * 0.22, usable_width * 0.50]))
     story.append(Spacer(1, 8))
 
-    # 5. Data Quality Assessment
     story.append(Paragraph("2. Data Quality Assessment", h2_style))
     cleaning_summary = analysis.get("cleaningSummary")
     if cleaning_summary:
@@ -268,7 +268,6 @@ def generate_pdf_report(df: pd.DataFrame, analysis: dict[str, Any]) -> dict[str,
             )
         )
 
-    # 6. Missing Value Analysis
     story.append(Paragraph("3. Missing Value Analysis", h2_style))
     missing_cols = analysis.get("missingByColumn", [])
     if not missing_cols:
@@ -276,11 +275,10 @@ def generate_pdf_report(df: pd.DataFrame, analysis: dict[str, Any]) -> dict[str,
     else:
         m_rows = [["Column", "Missing Count", "Missing Percentage"]]
         for m in missing_cols[:15]:
-            m_rows.append([m["column"], f"{m['missing']:,}", f"{m['percentage']}%"])
+            m_rows.append([m["column"], f"{m['missing']:,}", f"{m.get('percentage', 0)}%"])
         story.append(_make_table(m_rows, [usable_width * 0.5, usable_width * 0.25, usable_width * 0.25]))
     story.append(Spacer(1, 8))
 
-    # 7. Duplicate Record Analysis
     story.append(Paragraph("4. Duplicate Record Analysis", h2_style))
     story.append(
         Paragraph(
@@ -290,7 +288,6 @@ def generate_pdf_report(df: pd.DataFrame, analysis: dict[str, Any]) -> dict[str,
         )
     )
 
-    # 8. Statistical Summary
     story.append(Paragraph("5. Statistical Summary", h2_style))
     stats_summary = analysis.get("statsSummary", [])
     if not stats_summary:
@@ -325,19 +322,16 @@ def generate_pdf_report(df: pd.DataFrame, analysis: dict[str, Any]) -> dict[str,
         story.append(_make_table(s_rows, widths))
     story.append(Spacer(1, 10))
 
-    # 9. Data Visualizations and Charts
-    chart_images = render_charts_to_png(df, analysis)
+    chart_flowables = render_charts_to_flowables(df, analysis)
     story.append(Paragraph("6. Data Visualizations & Charts", h2_style))
-    if not chart_images:
+    if not chart_flowables:
         story.append(Paragraph("No charts could be generated for this dataset's column structure.", body_style))
     else:
-        for ch in chart_images:
+        for ch in chart_flowables:
             story.append(Paragraph(f"<b>{ch['title']}</b>", body_style))
-            img = Image(ch["buffer"], width=usable_width * 0.92, height=usable_width * 0.46, kind="proportional")
-            story.append(img)
+            story.append(ch["drawing"])
             story.append(Paragraph(ch["caption"], caption_style))
 
-    # 10. AI-Generated Insights
     story.append(Paragraph("7. AI-Generated Insights", h2_style))
     exec_sum = analysis.get("executiveSummary")
     if exec_sum and exec_sum.get("headline"):
@@ -356,7 +350,6 @@ def generate_pdf_report(df: pd.DataFrame, analysis: dict[str, Any]) -> dict[str,
                 )
             )
 
-    # 11. Important Findings & Conclusions
     story.append(Paragraph("8. Important Findings & Conclusions", h2_style))
     conclusions: list[str] = [
         f"Analyzed {row_count:,} records across {col_count} columns from '{dataset_name}' with a {quality_score}% quality score."
@@ -397,10 +390,11 @@ def generate_pdf_report(df: pd.DataFrame, analysis: dict[str, Any]) -> dict[str,
         canvasmaker=lambda *args, **kwargs: NumberedCanvas(*args, report_title=report_title, **kwargs),
     )
 
-    size_bytes = pdf_path.stat().st_size
+    pdf_bytes = pdf_path.read_bytes()
+    size_bytes = len(pdf_bytes)
     pages = _count_pdf_pages(pdf_path)
 
-    report_meta = {
+    report_meta: dict[str, Any] = {
         "id": report_id,
         "title": report_title,
         "dataset": dataset_name,
@@ -417,4 +411,9 @@ def generate_pdf_report(df: pd.DataFrame, analysis: dict[str, Any]) -> dict[str,
     index.insert(0, report_meta)
     _save_reports_index(index)
 
+    if include_base64:
+        return {
+            **report_meta,
+            "pdfBase64": base64.b64encode(pdf_bytes).decode("ascii"),
+        }
     return report_meta

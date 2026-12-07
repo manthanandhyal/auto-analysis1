@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, CheckCircle2, Copy, Eraser, FlaskConical, ListChecks, RotateCcw, Sparkle, Wand2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, Columns3, Copy, Eraser, FlaskConical, ListChecks, RotateCcw, Sparkle, Wand2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
@@ -24,12 +24,15 @@ export const Route = createFileRoute("/data-cleaning")({
 function Cleaning() {
   const { activeDataset, isLoading, error, applyCleaningFixes, resetCleaning } = useDataset();
   const [selected, setSelected] = useState<string[]>([]);
+  const [includedColumns, setIncludedColumns] = useState<string[]>([]);
 
   useEffect(() => {
     if (activeDataset) {
       setSelected(activeDataset.cleaningSteps.map((s) => s.id));
+      setIncludedColumns(activeDataset.columns);
     } else {
       setSelected([]);
+      setIncludedColumns([]);
     }
   }, [activeDataset]);
 
@@ -75,9 +78,14 @@ function Cleaning() {
   const steps = activeDataset.cleaningSteps;
   const missingByColumn = activeDataset.missingByColumn;
   const cleaningSummary = activeDataset.cleaningSummary;
+  const columnsFiltered = includedColumns.length > 0 && includedColumns.length < activeDataset.columns.length;
 
   const handleApply = async () => {
-    const ok = await applyCleaningFixes(selected);
+    if (includedColumns.length === 0) {
+      toast.error("Please keep at least one column selected.");
+      return;
+    }
+    const ok = await applyCleaningFixes(selected, columnsFiltered ? includedColumns : undefined);
     if (ok) {
       toast.success("Selected cleaning operations applied.");
     }
@@ -88,6 +96,16 @@ function Cleaning() {
     if (ok) {
       toast.success("Restored original uploaded dataset.");
     }
+  };
+
+  const toggleColumn = (col: string) => {
+    setIncludedColumns((prev) => {
+      if (prev.includes(col)) {
+        if (prev.length <= 1) return prev;
+        return prev.filter((c) => c !== col);
+      }
+      return [...prev, col];
+    });
   };
 
   return (
@@ -103,7 +121,10 @@ function Cleaning() {
                 Reset to Original
               </GhostButton>
             )}
-            <PrimaryButton disabled={selected.length === 0 || isLoading} onClick={() => void handleApply()}>
+            <PrimaryButton
+              disabled={(selected.length === 0 && !columnsFiltered) || isLoading}
+              onClick={() => void handleApply()}
+            >
               <Wand2 className="h-4 w-4" />
               Apply selected fixes
             </PrimaryButton>
@@ -196,6 +217,37 @@ function Cleaning() {
           tone="success"
         />
       </div>
+      <Panel
+        title="Column Filtering"
+        icon={Columns3}
+        action={
+          <span className="text-xs text-muted-foreground">
+            {includedColumns.length} of {activeDataset.columns.length} selected
+          </span>
+        }
+      >
+        <div className="flex flex-wrap gap-2">
+          {activeDataset.columns.map((col) => {
+            const kept = includedColumns.includes(col);
+            return (
+              <button
+                key={col}
+                type="button"
+                onClick={() => toggleColumn(col)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition",
+                  kept
+                    ? "border-primary/50 bg-primary/15 text-foreground"
+                    : "border-border bg-secondary/30 text-muted-foreground line-through opacity-65",
+                )}
+              >
+                <CheckCircle2 className={cn("h-3.5 w-3.5", kept ? "text-primary-glow" : "text-muted-foreground")} />
+                {col}
+              </button>
+            );
+          })}
+        </div>
+      </Panel>
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Recommended Fixes" icon={ListChecks}>
           {steps.length === 0 ? (

@@ -216,6 +216,8 @@ export interface ReportItem {
   sizeBytes?: number;
   fileName?: string;
   downloadUrl?: string;
+  pdfBase64?: string;
+  blobUrl?: string;
 }
 
 export interface ChatMessage {

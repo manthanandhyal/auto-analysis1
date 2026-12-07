@@ -397,7 +397,7 @@ def generate_dataset_insights(analysis: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def answer_dataset_question(df: pd.DataFrame, analysis: dict[str, Any], question: str) -> dict[str, str]:
+def answer_dataset_question(df: pd.DataFrame | None, analysis: dict[str, Any], question: str) -> dict[str, str]:
     """Answer a user question grounded strictly in the dataset's actual computed statistics."""
     context = _build_analytical_context(analysis)
 

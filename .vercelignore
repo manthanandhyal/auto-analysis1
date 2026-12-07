@@ -1,0 +1,9 @@
+backend/.venv
+backend/tests
+backend/generated_reports
+.output
+.tanstack
+.wrangler
+node_modules
+*.log
+.env.development

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { apiUrl, getApiBaseUrl } from "./api-config";
 import type {
   ActivityPoint,
   DatasetAnalysis,
@@ -8,12 +9,6 @@ import type {
 } from "./dataset-types";
 
 const SETTINGS_STORAGE_KEY = "autoinsight.settings";
-const DEFAULT_API_BASE_URL = "http://localhost:8000";
-
-export const getApiBaseUrl = (): string => {
-  const configured = import.meta.env.VITE_API_BASE_URL;
-  return (configured && configured.trim() ? configured.trim() : DEFAULT_API_BASE_URL).replace(/\/+$/, "");
-};
 
 const defaultSettings: UserSettings = {
   fullName: "",
@@ -41,7 +36,7 @@ export interface DatasetContextValue {
   setActiveDataset: (dataset: DatasetAnalysis | null) => void;
   analyzeFile: (file: File, sheetName?: string) => Promise<boolean>;
   clearError: () => void;
-  applyCleaningFixes: (stepIds: string[]) => Promise<boolean>;
+  applyCleaningFixes: (stepIds: string[], includeColumns?: string[]) => Promise<boolean>;
   resetCleaning: () => Promise<boolean>;
   askQuestion: (question: string) => Promise<string>;
   generatePdfReport: (datasetId?: string) => Promise<ReportItem | null>;
@@ -51,6 +46,25 @@ export interface DatasetContextValue {
 }
 
 const DatasetContext = createContext<DatasetContextValue | null>(null);
+
+function buildCompactAnalysisContext(dataset: DatasetAnalysis): Record<string, unknown> {
+  const { plotlyCharts: _plotly, previewRows: _preview, ...rest } = dataset;
+  return rest;
+}
+
+function base64ToPdfBlobUrl(base64Data: string): string | undefined {
+  try {
+    const binary = window.atob(base64Data);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: "application/pdf" });
+    return URL.createObjectURL(blob);
+  } catch {
+    return undefined;
+  }
+}
 
 function uploadDatasetRequest(
   file: File,
@@ -65,7 +79,7 @@ function uploadDatasetRequest(
       formData.append("sheet_name", sheetName);
     }
 
-    xhr.open("POST", `${getApiBaseUrl()}/api/dataset/upload`);
+    xhr.open("POST", apiUrl("/api/dataset/upload"));
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) {
@@ -87,6 +101,15 @@ function uploadDatasetRequest(
         return;
       }
 
+      if (xhr.status === 413) {
+        reject(
+          new Error(
+            "Uploaded file exceeds the serverless payload size limit (4.5 MB on Vercel). Please upload a smaller CSV/Excel file.",
+          ),
+        );
+        return;
+      }
+
       const detail =
         payload && typeof payload === "object" && "detail" in payload && typeof (payload as { detail?: unknown }).detail === "string"
           ? (payload as { detail: string }).detail
@@ -95,13 +118,13 @@ function uploadDatasetRequest(
     };
 
     xhr.onerror = async () => {
-      const apiBase = getApiBaseUrl();
+      const baseLabel = getApiBaseUrl() || window.location.origin;
       try {
-        const health = await fetch(`${apiBase}/api/health`);
+        const health = await fetch(apiUrl("/api/health"));
         if (health.ok) {
           reject(
             new Error(
-              `Upload request to ${apiBase}/api/dataset/upload was blocked or failed (check CORS origin or file size).`,
+              `Upload request to ${apiUrl("/api/dataset/upload")} was blocked or failed (check CORS origin or payload size).`,
             ),
           );
           return;
@@ -111,7 +134,7 @@ function uploadDatasetRequest(
       }
       reject(
         new Error(
-          `Could not reach the processing server at ${apiBase}. Make sure the FastAPI backend is running.`,
+          `Could not reach the processing server at ${baseLabel}. Make sure the FastAPI backend is running.`,
         ),
       );
     };
@@ -151,11 +174,21 @@ export function DatasetProvider({ children }: { children: ReactNode }) {
 
   const refreshReports = useCallback(async () => {
     try {
-      const response = await fetch(`${getApiBaseUrl()}/api/reports`);
+      const response = await fetch(apiUrl("/api/reports"));
       if (!response.ok) return;
       const data = (await response.json()) as { reports?: ReportItem[] };
       if (Array.isArray(data.reports)) {
-        setReports(data.reports);
+        setReports((prev) => {
+          const blobLookup = new Map(prev.filter((r) => r.blobUrl).map((r) => [r.id, r.blobUrl]));
+          const serverIds = new Set(data.reports!.map((r) => r.id));
+          const mergedServer: ReportItem[] = data.reports!.map((r) => {
+            const existingBlob = blobLookup.get(r.id);
+            return existingBlob ? { ...r, blobUrl: existingBlob } : r;
+          });
+          // Preserve session-generated blob reports even if a different serverless instance responds
+          const sessionOnly = prev.filter((r) => r.blobUrl && !serverIds.has(r.id));
+          return [...sessionOnly, ...mergedServer];
+        });
       }
     } catch {
       // Backend may be offline during initial page load or unit tests
@@ -195,17 +228,21 @@ export function DatasetProvider({ children }: { children: ReactNode }) {
     try {
       const result = await uploadDatasetRequest(file, sheetName, setUploadProgress);
       setActiveDataset(result);
-      setHistory((prev) => [
-        {
+      setHistory((prev) => {
+        const existingIdx = prev.findIndex((item) => item.id === result.id);
+        const entry: DatasetHistoryItem = {
           id: result.id,
           name: result.name,
           rows: result.rowCount,
           cols: result.columnCount,
           uploadedAt: result.uploadedAt,
           status: result.status,
-        },
-        ...prev,
-      ]);
+        };
+        if (existingIdx >= 0) {
+          return prev.map((item, idx) => (idx === existingIdx ? entry : item));
+        }
+        return [entry, ...prev];
+      });
 
       const weekday = new Date().toLocaleDateString("en-US", { weekday: "short" });
       setWeeklyActivity((prev) => {
@@ -228,7 +265,7 @@ export function DatasetProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const applyCleaningFixes = useCallback(
-    async (stepIds: string[]): Promise<boolean> => {
+    async (stepIds: string[], includeColumns?: string[]): Promise<boolean> => {
       if (!activeDataset) {
         setError("No dataset is currently loaded for cleaning.");
         return false;
@@ -236,11 +273,33 @@ export function DatasetProvider({ children }: { children: ReactNode }) {
       setIsLoading(true);
       setError(null);
       try {
-        const response = await fetch(`${getApiBaseUrl()}/api/dataset/${activeDataset.id}/clean`, {
+        let response = await fetch(apiUrl(`/api/dataset/${activeDataset.id}/clean`), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ step_ids: stepIds }),
+          body: JSON.stringify({
+            step_ids: stepIds,
+            ...(includeColumns ? { include_columns: includeColumns } : {}),
+          }),
         });
+
+        // Cold Vercel serverless container fallback: re-apply on original File statelessly
+        if (response.status === 404 && pendingFile) {
+          const formData = new FormData();
+          formData.append("file", pendingFile);
+          formData.append("step_ids", JSON.stringify(stepIds));
+          if (includeColumns) {
+            formData.append("include_columns", JSON.stringify(includeColumns));
+          }
+          if (activeDataset.sheetName) {
+            formData.append("sheet_name", activeDataset.sheetName);
+          }
+          formData.append("dataset_id", activeDataset.id);
+          response = await fetch(apiUrl("/api/dataset/clean"), {
+            method: "POST",
+            body: formData,
+          });
+        }
+
         if (!response.ok) {
           throw new Error(await parseErrorDetail(response, "Failed to apply cleaning fixes."));
         }
@@ -263,7 +322,7 @@ export function DatasetProvider({ children }: { children: ReactNode }) {
         setIsLoading(false);
       }
     },
-    [activeDataset],
+    [activeDataset, pendingFile],
   );
 
   const resetCleaning = useCallback(async (): Promise<boolean> => {
@@ -271,9 +330,12 @@ export function DatasetProvider({ children }: { children: ReactNode }) {
     setIsLoading(true);
     setError(null);
     try {
-      const response = await fetch(`${getApiBaseUrl()}/api/dataset/${activeDataset.id}/clean/reset`, {
+      const response = await fetch(apiUrl(`/api/dataset/${activeDataset.id}/clean/reset`), {
         method: "POST",
       });
+      if (response.status === 404 && pendingFile) {
+        return await analyzeFile(pendingFile, activeDataset.sheetName ?? undefined);
+      }
       if (!response.ok) {
         throw new Error(await parseErrorDetail(response, "Failed to reset dataset."));
       }
@@ -291,17 +353,20 @@ export function DatasetProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  }, [activeDataset]);
+  }, [activeDataset, pendingFile, analyzeFile]);
 
   const askQuestion = useCallback(
     async (question: string): Promise<string> => {
       if (!activeDataset) {
         throw new Error("Please upload and analyze a dataset before asking questions.");
       }
-      const response = await fetch(`${getApiBaseUrl()}/api/dataset/${activeDataset.id}/ask`, {
+      const response = await fetch(apiUrl(`/api/dataset/${activeDataset.id}/ask`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question }),
+        body: JSON.stringify({
+          question,
+          analysis: buildCompactAnalysisContext(activeDataset),
+        }),
       });
       if (!response.ok) {
         throw new Error(await parseErrorDetail(response, "Failed to answer question."));
@@ -313,15 +378,23 @@ export function DatasetProvider({ children }: { children: ReactNode }) {
   );
 
   const downloadReport = useCallback((report: ReportItem) => {
-    if (!report.downloadUrl) return;
-    const url = report.downloadUrl.startsWith("http")
-      ? report.downloadUrl
-      : `${getApiBaseUrl()}${report.downloadUrl}`;
+    const href = report.blobUrl
+      ? report.blobUrl
+      : report.downloadUrl
+        ? report.downloadUrl.startsWith("http")
+          ? report.downloadUrl
+          : apiUrl(report.downloadUrl)
+        : null;
+
+    if (!href) return;
+
     const anchor = document.createElement("a");
-    anchor.href = url;
+    anchor.href = href;
     anchor.download = report.fileName ?? `${report.title}.pdf`;
-    anchor.target = "_blank";
-    anchor.rel = "noopener noreferrer";
+    if (!report.blobUrl) {
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+    }
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
@@ -337,15 +410,25 @@ export function DatasetProvider({ children }: { children: ReactNode }) {
       setIsGeneratingPdf(true);
       setError(null);
       try {
-        const response = await fetch(`${getApiBaseUrl()}/api/reports/generate`, {
+        const response = await fetch(apiUrl("/api/reports/generate"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ dataset_id: targetId }),
+          body: JSON.stringify({
+            dataset_id: targetId,
+            ...(activeDataset ? { analysis: buildCompactAnalysisContext(activeDataset) } : {}),
+          }),
         });
         if (!response.ok) {
           throw new Error(await parseErrorDetail(response, "Failed to generate PDF report."));
         }
-        const report = (await response.json()) as ReportItem;
+        const rawReport = (await response.json()) as ReportItem;
+        const blobUrl = rawReport.pdfBase64 ? base64ToPdfBlobUrl(rawReport.pdfBase64) : undefined;
+        const { pdfBase64: _strip, ...cleanMeta } = rawReport;
+        const report: ReportItem = {
+          ...cleanMeta,
+          ...(blobUrl ? { blobUrl } : {}),
+        };
+
         setReports((prev) => [report, ...prev.filter((r) => r.id !== report.id)]);
         downloadReport(report);
         return report;

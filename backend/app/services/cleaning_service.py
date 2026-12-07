@@ -22,16 +22,22 @@ def _clean_currency_number(val: Any) -> float | None:
 def apply_cleaning_operations(
     df: pd.DataFrame,
     step_ids: list[str],
+    include_columns: list[str] | None = None,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """
-    Apply user-confirmed cleaning steps onto a copy of the DataFrame.
-    Returns (cleaned_df, before_and_after_summary).
+    Apply user-confirmed column filtering and cleaning steps onto a copy of the DataFrame.
+    Never mutates the original DataFrame. Returns (cleaned_df, before_and_after_summary).
     """
     before = compute_quality_snapshot(df)
     cleaned = df.copy()
     applied_steps: list[str] = []
 
-    # Apply type conversions first if requested so subsequent numeric/missing steps benefit
+    if include_columns:
+        valid_cols = [col for col in df.columns if col in set(include_columns)]
+        if valid_cols and len(valid_cols) < len(df.columns):
+            cleaned = cleaned[valid_cols]
+            applied_steps.append(f"Filtered columns ({len(valid_cols)} of {len(df.columns)} kept)")
+
     for step_id in step_ids:
         if step_id.startswith("dtype::"):
             parts = step_id.split("::", 2)
@@ -45,14 +51,12 @@ def apply_cleaning_operations(
                         cleaned[col] = pd.to_datetime(cleaned[col], errors="coerce", format="mixed")
                         applied_steps.append(f"Converted '{col}' to DateTime")
 
-    # Apply inconsistent text standardization
     for step_id in step_ids:
         if step_id.startswith("text::"):
             col = step_id.split("::", 1)[1]
             if col in cleaned.columns:
                 mask = cleaned[col].notna()
                 stripped = cleaned.loc[mask, col].astype(str).str.strip().str.replace(r"\s+", " ", regex=True)
-                # Map lowercase normalized values to the most frequent canonical representation
                 canon_map: dict[str, str] = {}
                 for norm_val, group in stripped.groupby(stripped.str.lower()):
                     if norm_val:
@@ -60,7 +64,6 @@ def apply_cleaning_operations(
                 cleaned.loc[mask, col] = stripped.apply(lambda v: canon_map.get(v.lower(), v) if v else v)
                 applied_steps.append(f"Standardized text casing & spacing in '{col}'")
 
-    # Apply missing value imputation
     for step_id in step_ids:
         if step_id.startswith("missing::"):
             col = step_id.split("::", 1)[1]
@@ -76,7 +79,6 @@ def apply_cleaning_operations(
                     cleaned[col] = cleaned[col].fillna(fill_val)
                     applied_steps.append(f"Filled missing values in '{col}' with mode ('{fill_val}')")
 
-    # Apply IQR outlier capping
     for step_id in step_ids:
         if step_id.startswith("outliers::"):
             col = step_id.split("::", 1)[1]
@@ -93,7 +95,6 @@ def apply_cleaning_operations(
                         cleaned[col] = series.clip(lower=lower, upper=upper)
                         applied_steps.append(f"Capped IQR outliers in '{col}' to [{lower:.2f}, {upper:.2f}]")
 
-    # Remove duplicate rows last (after text/missing standardization may expose more duplicates)
     if "duplicates" in step_ids:
         before_rows = len(cleaned)
         cleaned = cleaned.drop_duplicates().reset_index(drop=True)

@@ -92,7 +92,7 @@ function Reports() {
               </div>
               <GhostButton
                 className="mt-5"
-                disabled={!r.downloadUrl}
+                disabled={!r.blobUrl && !r.downloadUrl}
                 onClick={() => downloadReport(r)}
               >
                 <Download className="h-4 w-4" />
